@@ -8,6 +8,57 @@
 
 import Foundation
 
+/// One detected integration or service of the domain.
+public struct ZBDetectedService: Codable, Equatable {
+    public let name: String
+    public let key: String
+    public let category: String
+
+    public init(name: String, key: String, category: String) {
+        self.name = name
+        self.key = key
+        self.category = category
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case name
+        case key
+        case category
+    }
+
+    /// A null or missing field reads as the empty string (standard section 3);
+    /// a wrong type fails the decode.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        name = try container.decodeNullAsEmpty(String.self, forKey: .name, empty: "")
+        key = try container.decodeNullAsEmpty(String.self, forKey: .key, empty: "")
+        category = try container.decodeNullAsEmpty(String.self, forKey: .category, empty: "")
+    }
+}
+
+/// The integrations and services detected for the domain (`domain_info`).
+public struct ZBDomainDetectedServices: Codable, Equatable {
+    public let integrations: [ZBDetectedService]
+    public let services: [ZBDetectedService]
+
+    public init(integrations: [ZBDetectedService] = [], services: [ZBDetectedService] = []) {
+        self.integrations = integrations
+        self.services = services
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case integrations
+        case services
+    }
+
+    /// A null or missing list reads as empty; a wrong type fails the decode.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        integrations = try container.decodeIfPresent([ZBDetectedService].self, forKey: .integrations) ?? []
+        services = try container.decodeIfPresent([ZBDetectedService].self, forKey: .services) ?? []
+    }
+}
+
 public struct ZBValidateResponse : Codable, Equatable {
     ///The email address you are validating. Empty when the API answered only
     ///a greylist `message`.
@@ -80,15 +131,19 @@ public struct ZBValidateResponse : Codable, Equatable {
     ///still running, which answers with `message` instead of a result.
     public let processedAt: String?
 
-    ///Returned with domain_info.
+    ///Returned with domain_info: "true", "false", "unchecked" or "not_found".
     public let domainWebsiteExists: String?
 
-    ///Returned with domain_info.
+    ///Returned with domain_info: the company name, "unchecked" or "not_found".
     public let domainRegistrantCompanyName: String?
 
     ///The API's "Message" key, returned instead of a result while a greylist
     ///retry is still running.
     public let message: String?
+
+    ///Returned with domain_info: the integrations and services detected for
+    ///the domain. nil when the API sent null or no such key.
+    public private(set) var domainDetectedServices: ZBDomainDetectedServices? = nil
 
     enum CodingKeys: String, CodingKey {
         case address
@@ -116,6 +171,7 @@ public struct ZBValidateResponse : Codable, Equatable {
         case domainWebsiteExists = "domain_website_exists"
         case domainRegistrantCompanyName = "domain_registrant_company_name"
         case message = "Message"
+        case domainDetectedServices = "domain_detected_services"
     }
 }
 
@@ -178,6 +234,7 @@ extension ZBValidateResponse {
         domainWebsiteExists = try container.decodeIfPresent(String.self, forKey: .domainWebsiteExists)
         domainRegistrantCompanyName = try container.decodeIfPresent(String.self, forKey: .domainRegistrantCompanyName)
         message = try container.decodeIfPresent(String.self, forKey: .message)
+        domainDetectedServices = try container.decodeIfPresent(ZBDomainDetectedServices.self, forKey: .domainDetectedServices)
     }
 
     /// A JSON boolean, or the string "true" / "false" in any case; nil for

@@ -1942,7 +1942,7 @@ final class OfflineApiTests: XCTestCase {
         let plain = send { finish in
             sdk.validate(email: "a@example.com", ipAddress: "", options: ZBValidateOptions()) { _ in finish() }
         }
-        for absent in ["domain_info", "greylist_processing", "callback_url"] {
+        for absent in ["domain_info", "await", "greylist_processing", "callback_url"] {
             XCTAssertFalse(plain.query.contains("\(absent)="), "\(absent) should not be sent: \(plain.query)")
         }
 
@@ -1953,12 +1953,14 @@ final class OfflineApiTests: XCTestCase {
                 options: ZBValidateOptions(
                     domainInfo: true,
                     greylistProcessing: true,
-                    callbackUrl: "https://example.com/greylist"
+                    callbackUrl: "https://example.com/greylist",
+                    awaitDomainInfo: true
                 )
             ) { _ in finish() }
         }
         // Booleans go on the wire as the strings "true"/"false".
         XCTAssertTrue(full.query.contains("domain_info=true"), full.query)
+        XCTAssertTrue(full.query.contains("await=true"), full.query)
         XCTAssertTrue(full.query.contains("greylist_processing=true"), full.query)
         XCTAssertTrue(full.query.contains("callback_url="), full.query)
 
@@ -1970,13 +1972,76 @@ final class OfflineApiTests: XCTestCase {
                     domainInfo: false,
                     greylistProcessing: true,
                     callbackUrl: "https://example.com/greylist",
-                    usePost: true
+                    usePost: true,
+                    awaitDomainInfo: false
                 )
             ) { _ in finish() }
         }
         XCTAssertEqual(posted.method, "POST")
         XCTAssertTrue(posted.body.contains("domain_info=false"), posted.body)
+        XCTAssertTrue(posted.body.contains("await=false"), posted.body)
         XCTAssertTrue(posted.body.contains("callback_url="), posted.body)
+
+        let postedPlain = send { finish in
+            sdk.validate(email: "a@example.com", ipAddress: "", options: ZBValidateOptions(usePost: true)) { _ in finish() }
+        }
+        XCTAssertEqual(postedPlain.method, "POST")
+        XCTAssertFalse(postedPlain.body.contains("await="), postedPlain.body)
+
+        let getFalse = send { finish in
+            sdk.validate(
+                email: "a@example.com", ipAddress: "",
+                options: ZBValidateOptions(domainInfo: true, awaitDomainInfo: false)
+            ) { _ in finish() }
+        }
+        XCTAssertTrue(getFalse.query.contains("await=false"), getFalse.query)
+        let postTrue = send { finish in
+            sdk.validate(
+                email: "a@example.com", ipAddress: "",
+                options: ZBValidateOptions(domainInfo: true, usePost: true, awaitDomainInfo: true)
+            ) { _ in finish() }
+        }
+        XCTAssertTrue(postTrue.body.contains("await=true"), postTrue.body)
+
+        // validatebatch never carries it, in the query or the body.
+        let batch = send { finish in
+            sdk.validateBatch(
+                emails: [["email_address": "a@example.com", "ip_address": ""]],
+                options: ZBValidateOptions(domainInfo: true, awaitDomainInfo: true)
+            ) { _ in finish() }
+        }
+        XCTAssertFalse(batch.query.contains("await"), batch.query)
+        XCTAssertFalse(batch.body.contains("await"), batch.body)
+    }
+
+    func testOfflineValidateDecodesDomainDetectedServices() throws {
+        let decoder = JSONDecoder()
+        func decode(_ extra: String) throws -> ZBValidateResponse {
+            try decoder.decode(ZBValidateResponse.self, from: Data(
+                (#"{"address":"a@example.com","status":"valid"# + "\"" + extra + "}").utf8))
+        }
+        let full = try decode(#","domain_detected_services":{"integrations":[{"name":"Stripe","key":"stripe","category":"Developer & Cloud"}],"services":[{"name":"Zendesk","key":"zendesk","category":"Email & Messaging"},{"name":"Miro","key":"miro","category":"Productivity & Collaboration"}]}"#)
+        XCTAssertEqual(full.domainDetectedServices?.integrations,
+                       [ZBDetectedService(name: "Stripe", key: "stripe", category: "Developer & Cloud")])
+        XCTAssertEqual(full.domainDetectedServices?.services.count, 2)
+        XCTAssertEqual(full.domainDetectedServices?.services.first?.key, "zendesk")
+
+        let empty = try decode(#","domain_detected_services":{"integrations":[],"services":[]}"#)
+        XCTAssertEqual(empty.domainDetectedServices, ZBDomainDetectedServices())
+        XCTAssertNil(try decode(#","domain_detected_services":null"#).domainDetectedServices)
+        XCTAssertNil(try decode("").domainDetectedServices)
+
+        for bad in [#"5"#, #""x""#, #"[]"#, #"{"integrations":"x"}"#, #"{"services":[null]}"#,
+                    #"{"services":[{"name":5}]}"#, #"{"integrations":[{"key":true}]}"#] {
+            XCTAssertThrowsError(try decode(#","domain_detected_services":"# + bad), bad)
+        }
+        // A batch row shares the model.
+        let batch = try decoder.decode(ZBValidateBatchResponse.self, from: Data(
+            #"{"email_batch":[{"address":"a@example.com","status":"valid","domain_detected_services":{"integrations":[],"services":[{"name":"Loom","key":"loom","category":"Productivity & Collaboration"}]}}],"errors":[]}"#.utf8))
+        XCTAssertEqual(batch.emailBatch.first?.domainDetectedServices?.services.first?.name, "Loom")
+        // Round trip through Codable keeps it.
+        let again = try decoder.decode(ZBValidateResponse.self, from: JSONEncoder().encode(full))
+        XCTAssertEqual(again, full)
     }
 
     func testOfflineGreylistMessageDecodesWithoutProcessedAt() {
@@ -3653,7 +3718,7 @@ private struct TypedModelFixture {
 
 /// Fixtures written to carry every stored property of each model; the
 /// documented examples above are kept as they are.
-private let completeValidateJson = #"{"address":"john.doe@zerobounce.net","status":"valid","sub_status":"","account":"johndoe","domain":"zerobounce.net","did_you_mean":null,"domain_age_days":"3431","active_in_days":"30","active_first_seen":"2026-02-25","free_email":false,"mx_found":"true","mx_record":"aspmx.l.google.com","smtp_provider":"g-suite","catchall_domain":true,"firstname":"dan","lastname":"cotet","gender":"male","city":"Bucharest","region":"Bucharest","zipcode":"010000","country":"Romania","processed_at":"2026-06-18 07:05:00.033","domain_website_exists":"true","domain_registrant_company_name":"ZeroBounce","Message":null}"#
+private let completeValidateJson = #"{"address":"john.doe@zerobounce.net","status":"valid","sub_status":"","account":"johndoe","domain":"zerobounce.net","did_you_mean":null,"domain_age_days":"3431","active_in_days":"30","active_first_seen":"2026-02-25","free_email":false,"mx_found":"true","mx_record":"aspmx.l.google.com","smtp_provider":"g-suite","catchall_domain":true,"firstname":"dan","lastname":"cotet","gender":"male","city":"Bucharest","region":"Bucharest","zipcode":"010000","country":"Romania","processed_at":"2026-06-18 07:05:00.033","domain_website_exists":"true","domain_registrant_company_name":"ZeroBounce","domain_detected_services":{"integrations":[{"name":"Stripe","key":"stripe","category":"Developer & Cloud"}],"services":[{"name":"Zendesk","key":"zendesk","category":"Email & Messaging"}]},"Message":null}"#
 private let completeFileStatusJson = #"{"success":true,"message":null,"file_id":"aaaaaaaa-zzzz-xxxx-yyyy-5003727fffff","file_name":"Your file name.csv","upload_date":"2023-04-28T15:25:41Z","file_status":"Complete","file_phase_2_status":"Complete","complete_percentage":"100%","error_reason":null,"return_url":"Your return URL if provided when calling sendfile API"}"#
 
 /// The documented example responses (zerobounce.net/docs, and the repo's fixtures for the
@@ -3719,6 +3784,10 @@ private func typedModelFixtures() -> [TypedModelFixture] {
                           decode: { try decoder.decode(ZBActivityDataResponse.self, from: $0) }),
         TypedModelFixture(name: "ZBScoreEmailResponse", json: #"{"email":"a@example.com","score":10}"#, required: [],
                           decode: { try decoder.decode(ZBScoreEmailResponse.self, from: $0) }),
+        TypedModelFixture(name: "ZBDomainDetectedServices", json: #"{"integrations":[{"name":"Stripe","key":"stripe","category":"Developer & Cloud"}],"services":[]}"#, required: [],
+                          decode: { try decoder.decode(ZBDomainDetectedServices.self, from: $0) }),
+        TypedModelFixture(name: "ZBDetectedService", json: #"{"name":"Zendesk","key":"zendesk","category":"Email & Messaging"}"#, required: [],
+                          decode: { try decoder.decode(ZBDetectedService.self, from: $0) }),
         TypedModelFixture(name: "ZBS3ListFileEntry", json: #"{"name":"emails.csv","size":1024,"last_modified":"2026-01-01T00:00:00Z"}"#, required: [],
                           decode: { try decoder.decode(ZBS3ListFileEntry.self, from: $0) }),
     ]

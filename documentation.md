@@ -465,12 +465,31 @@ ZeroBounceSDK.shared.validate(
         activityData: true,          // fills activeInDays / activeFirstSeen
         verifyPlus: true,
         domainInfo: true,            // fills domainWebsiteExists / domainRegistrantCompanyName
+        awaitDomainInfo: true,       // wait for the domain data; needs domainInfo, can add up to ~30 s
         greylistProcessing: true,
         callbackUrl: "https://example.com/greylist",
         usePost: true                // form-encoded POST /v2/validate instead of GET
     )
-) { result in print(result) }
+) { result in
+    if case .Success(let response) = result {
+        // "true", "false", "unchecked" or "not_found"
+        print(response.domainWebsiteExists ?? "")
+        // nil unless domain_info was requested and the API sent it
+        for service in response.domainDetectedServices?.services ?? [] {
+            print(service.name, service.key, service.category)
+        }
+        for integration in response.domainDetectedServices?.integrations ?? [] {
+            print(integration.name, integration.key, integration.category)
+        }
+    }
+}
 ```
+
+`awaitDomainInfo` only takes effect with `domainInfo: true` and makes the call
+wait for the domain data, which can add up to about 30 seconds: keep the HTTP
+timeout at 60 seconds or more (the SDK default is 120). It is sent on single
+validate only, never on `validateBatch`. `domainRegistrantCompanyName` is the
+company name, `"unchecked"` or `"not_found"`.
 
 `callbackUrl` is where the greylist retry posts its result, so it is rejected
 without `greylistProcessing: true` — before any request is sent. While that

@@ -1127,6 +1127,9 @@ public class ZeroBounceSDK {
                 if let domainInfo = options.domainInfo {
                     fields["domain_info"] = domainInfo ? "true" : "false"
                 }
+                if let awaitDomainInfo = options.awaitDomainInfo {
+                    fields["await"] = awaitDomainInfo ? "true" : "false"
+                }
                 if let greylistProcessing = options.greylistProcessing {
                     fields["greylist_processing"] = greylistProcessing ? "true" : "false"
                 }
@@ -1147,6 +1150,9 @@ public class ZeroBounceSDK {
             }
             if let domainInfo = options.domainInfo {
                 items.append(URLQueryItem(name: "domain_info", value: domainInfo ? "true" : "false"))
+            }
+            if let awaitDomainInfo = options.awaitDomainInfo {
+                items.append(URLQueryItem(name: "await", value: awaitDomainInfo ? "true" : "false"))
             }
             if let greylistProcessing = options.greylistProcessing {
                 items.append(URLQueryItem(

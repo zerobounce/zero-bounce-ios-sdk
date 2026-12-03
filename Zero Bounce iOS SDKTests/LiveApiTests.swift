@@ -379,7 +379,8 @@ final class LiveApiTests: XCTestCase {
                     verifyPlus: true,
                     domainInfo: true,
                     greylistProcessing: true,
-                    callbackUrl: self.callback
+                    callbackUrl: self.callback,
+                    awaitDomainInfo: true
                 )
             ) { result in
                 if case .Failure(let error) = result { report(self.text(error)) } else { report("") }

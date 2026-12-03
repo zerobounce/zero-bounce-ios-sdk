@@ -15,6 +15,12 @@ public struct ZBValidateOptions {
     public var verifyPlus: Bool?
     /// Maps to domain_info. Fills `domainWebsiteExists` and `domainRegistrantCompanyName`.
     public var domainInfo: Bool?
+    /// Maps to await. Single validate only: it is never sent on validatebatch.
+    /// It only takes effect with `domainInfo` set to true. It makes the call
+    /// wait for the domain information (including `domainDetectedServices`),
+    /// which can add up to about 30 seconds, so keep the HTTP timeout at 60
+    /// seconds or more (the SDK default is 120).
+    public var awaitDomainInfo: Bool?
     /// Maps to greylist_processing. Retries a greylisted address in the background.
     public var greylistProcessing: Bool?
     /// Maps to callback_url: where the greylist retry posts its result. It needs
@@ -31,7 +37,8 @@ public struct ZBValidateOptions {
         domainInfo: Bool? = nil,
         greylistProcessing: Bool? = nil,
         callbackUrl: String? = nil,
-        usePost: Bool = false
+        usePost: Bool = false,
+        awaitDomainInfo: Bool? = nil
     ) {
         self.timeout = timeout
         self.activityData = activityData
@@ -40,6 +47,7 @@ public struct ZBValidateOptions {
         self.greylistProcessing = greylistProcessing
         self.callbackUrl = callbackUrl
         self.usePost = usePost
+        self.awaitDomainInfo = awaitDomainInfo
     }
 }
 
