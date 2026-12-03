@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.2.0] - 2026-12-03
+
 ### Added
 
 - `ZBValidateOptions(awaitDomainInfo:)`, sent as `await=true|false` only when set, on single validate (GET and POST), never on `validateBatch`. It only takes effect with `domainInfo: true` and can add up to about 30 seconds; keep the HTTP timeout at 60 seconds or more (the SDK default is 120).
@@ -257,7 +259,8 @@ Covers the tags 2.0.1 to 2.0.10, all made on the same day. They changed only the
 
 - Release 2.0.0 of the SDK.
 
-[Unreleased]: https://github.com/zerobounce/zero-bounce-ios-sdk/compare/v4.1.0...HEAD
+[Unreleased]: https://github.com/zerobounce/zero-bounce-ios-sdk/compare/v4.2.0...HEAD
+[4.2.0]: https://github.com/zerobounce/zero-bounce-ios-sdk/compare/v4.1.0...v4.2.0
 [4.1.0]: https://github.com/zerobounce/zero-bounce-ios-sdk/compare/v4.0.0...v4.1.0
 [4.0.0]: https://github.com/zerobounce/zero-bounce-ios-sdk/compare/v3.0.1...v4.0.0
 [3.0.1]: https://github.com/zerobounce/zero-bounce-ios-sdk/compare/v3.0.0...v3.0.1
